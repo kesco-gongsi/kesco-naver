@@ -1393,22 +1393,27 @@
             await Promise.all(newSites.map((site, idx) => new Promise(resolve => {
                 if (!site.addrText) return resolve();
                 setTimeout(() => {
-                    naver.maps.Service.geocode({ query: site.addrText }, function(status, response) {
+                    (function lookup(query) {
+                    naver.maps.Service.geocode({ query: query }, function(status, response) {
                         if (status === naver.maps.Service.Status.OK && response.v2 && response.v2.addresses.length > 0) {
                             var a = response.v2.addresses[0], isExact = false;
-                            // addressElements에서 JIBUN 또는 BUILDING_NUMBER가 있으면 정확한 주소로 인정
+                            // addressElements에서 LAND_NUMBER(번지) 또는 BUILDING_NUMBER가 있으면 정확한 주소로 인정
                             if (a.addressElements) {
                                 for (var k = 0; k < a.addressElements.length; k++) {
                                     var t = a.addressElements[k].types;
-                                    if ((t.includes('JIBUN') || t.includes('BUILDING_NUMBER')) && a.addressElements[k].longName) {
+                                    if ((t.includes('LAND_NUMBER') || t.includes('BUILDING_NUMBER')) && a.addressElements[k].longName) {
                                         isExact = true; break;
                                     }
                                 }
                             }
                             if (isExact) site.addrLatLng = { lat: parseFloat(a.y), lng: parseFloat(a.x), addrStr: site.addrText };
                         }
+                        // 지번 동·리와 도로명이 섞인 주소는 네이버가 못 찾는다: 동·리를 빼고 한 번 더 찾는다
+                        var roadOnly = query.replace(/\s\S+[동리]\s+(?=\S+[로길]\s*\d)/, ' ');
+                        if (!site.addrLatLng && roadOnly !== query) return lookup(roadOnly);
                         resolve();
                     });
+                    })(site.addrText);
                 }, idx * 40);
             })));
 
